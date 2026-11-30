@@ -87,8 +87,10 @@ Python bytecode is included.
 5. The LSTM predicts one token at a time while carrying its recurrent hidden and
    cell states forward.
 6. MidiTok expands the generated BPE IDs, completes the token sequence and decodes
-   the REMI stream to a MIDI file.
-7. Streamlit displays a MIDI summary and offers the file for download.
+   the REMI stream to a Symusic score in memory.
+7. The score is serialized to MIDI bytes and written atomically by Python, avoiding
+   MidiTok/Symusic's direct path-writing step.
+8. Streamlit displays a MIDI summary and offers the file for download.
 
 ## Run locally on Windows
 
@@ -190,8 +192,11 @@ checkpoint.
 
 This release pins `miditok==3.0.6`. The generator explicitly expands BPE token IDs,
 completes the `TokSequence`, and passes a list containing that sequence to REMI's
-track-wise decoder. If you change the MidiTok version, review its `TokSequence`
-and `decode()` API before changing the decoder.
+decoder. It decodes to a Symusic score in memory and writes `dumps_midi()` bytes
+with Python rather than passing a filesystem path into `tokenizer.decode()`. This
+avoids the hosted `RuntimeError: File not found` raised by the direct Symusic
+`dump_midi()` path in the affected runtime. If you change MidiTok or Symusic,
+review their `TokSequence`, `decode()` and MIDI serialization APIs first.
 
 ### Generated MIDI contains no notes
 

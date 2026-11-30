@@ -211,49 +211,66 @@ def _sample_next_token(
 
 
 def _decode_output_ids(tokenizer: Any, output_ids: list[int], output_path: Path) -> None:
-    """Decode one BPE-encoded REMI stream and write it as a MIDI file.
+    """Decode BPE-encoded REMI IDs and save MIDI bytes safely.
 
-    MidiTok 3.0.x expects a list of TokSequence objects for REMI's track-wise
-    decoding. The BPE IDs must first be expanded to their base token IDs, then
-    completed into token strings before passing the sequence to decode().
+    Do not pass ``output_path`` to ``tokenizer.decode`` here. MidiTok forwards
+    that argument to Symusic's ``Score.dump_midi``; some hosted runtime/path
+    combinations can fail there with ``RuntimeError: File not found`` even
+    though the destination directory exists. Instead, decode in memory and
+    write the MIDI bytes with pathlib.
     """
     from miditok import TokSequence
+
+    output_path = Path(output_path).expanduser().resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if not output_ids:
+        raise ValueError("Cannot decode an empty token sequence.")
 
     sequence = TokSequence(
         ids=[int(token_id) for token_id in output_ids],
         are_ids_encoded=True,
     )
 
-    # Expand BPE-compressed IDs into the tokenizer's base vocabulary.
+    # Expand BPE IDs into the tokenizer's base vocabulary, then populate tokens.
     tokenizer.decode_token_ids(sequence)
-
-    # Populate sequence.tokens from the expanded IDs.
     tokenizer.complete_sequence(sequence)
 
-    # REMI decodes a list of per-track TokSequence objects, not a bare sequence.
-    decoded_score = tokenizer.decode(
-        [sequence],
-        output_path=str(output_path),
-    )
-
-    # decode() normally writes output_path. Keep a fallback for tokenizer versions
-    # that return a Score without writing it when output_path is supplied.
-    if not output_path.is_file() and decoded_score is not None:
-        if hasattr(decoded_score, "dump_midi"):
-            decoded_score.dump_midi(str(output_path))
-        elif hasattr(decoded_score, "dump"):
-            decoded_score.dump(str(output_path))
-
-    if not output_path.is_file() or output_path.stat().st_size < 100:
+    # Decode without asking MidiTok/Symusic to write to a filesystem path.
+    decoded_score = tokenizer.decode([sequence])
+    if decoded_score is None or not hasattr(decoded_score, "dumps_midi"):
         raise RuntimeError(
-            "MidiTok did not write a valid MIDI file. Check that the downloaded "
-            "LSTM checkpoint and tokenizer belong to the same model release."
+            "MidiTok did not return a Symusic Score with MIDI serialization support."
         )
 
-    # Parse the file and ensure it contains at least one note event.
+    midi_data = decoded_score.dumps_midi()
+    if not isinstance(midi_data, (bytes, bytearray)) or len(midi_data) < 14:
+        raise RuntimeError("The decoder returned invalid or empty MIDI data.")
+
+    # Write atomically so Streamlit never observes a partially written file.
+    temporary_path = output_path.with_name(output_path.name + ".tmp")
+    try:
+        temporary_path.write_bytes(midi_data)
+        temporary_path.replace(output_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+    if not output_path.is_file() or output_path.stat().st_size < 14:
+        raise RuntimeError(
+            f"MIDI file was not created successfully at: {output_path}"
+        )
+
+    # Validate the MIDI and ensure it contains at least one note event.
     import pretty_midi
 
-    parsed_midi = pretty_midi.PrettyMIDI(str(output_path))
+    try:
+        parsed_midi = pretty_midi.PrettyMIDI(str(output_path))
+    except Exception as exc:
+        output_path.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"The decoder wrote a file, but it is not a readable MIDI: {exc}"
+        ) from exc
+
     note_count = sum(len(track.notes) for track in parsed_midi.instruments)
     if note_count == 0:
         output_path.unlink(missing_ok=True)
