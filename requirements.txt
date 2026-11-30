@@ -1,0 +1,8 @@
+streamlit>=1.40
+torch>=2.14
+huggingface_hub>=0.26
+safetensors>=0.4
+miditok>=3.0.6
+symusic>=0.6
+pretty_midi>=0.2.10
+numpy>=2.0
