@@ -1,20 +1,18 @@
-# Model and code attribution
+# Model and dataset attribution
 
-This project uses the **LSTM checkpoint** published by Kaan (Hugging Face user
-`knkrc26`) in the repository:
+This project uses the **LSTM checkpoint** published in the Hugging Face repository:
 
-- Model repository: https://huggingface.co/knkrc26/piano-music-transformer
+- Model: https://huggingface.co/knkrc26/piano-music-transformer
 - Source code: https://github.com/knkrc/piano-music-transformer
-- Upstream code and model weights: MIT License (as stated by the model card).
+- The upstream model card identifies the code and published weights as MIT licensed.
 
-The model repository contains both an LSTM and a Transformer. This application
-downloads and uses only the `lstm/` checkpoint. The Transformer weights are not
-used.
+The upstream repository also contains a Transformer checkpoint. This application
+requests only the `lstm/` configuration and weights, plus the shared tokenizer.
 
-The upstream model was trained on MAESTRO v3. The MAESTRO dataset is distributed
-under CC BY-NC-SA 4.0 and is separate from the MIT licence for the upstream code
-and published weights. Review the dataset terms before using generated material
-commercially or redistributing the dataset.
+The upstream model was trained on MAESTRO v3. The model card identifies the MAESTRO
+dataset as CC BY-NC-SA 4.0. That dataset licence is separate from the MIT licence
+for the upstream code and weights. Review the relevant licences before commercial
+use or redistribution.
 
-This application is an independent educational Streamlit interface and inference
-wrapper. It does not claim ownership of the pretrained checkpoint.
+This repository is an independent educational Streamlit inference interface. It
+does not claim ownership of the pretrained model or its training dataset.
